@@ -64,11 +64,97 @@ const folders = [
            { name: "Curatora", label: "MIDTERM", desc: "Curatora is a digital archive that helps users explore and organize curated collections.", href: "https://chrizyl.github.io/builds/MIDTERM/", img: "assets/Curatora.png" },
            { name: "More on GitHub", desc: "Browse the rest of my work.", href: "https://github.com/chrizyl", icon: "plus" }] },
  { title: "Exploring Works", alt: true, desc: "AquaSmile is a patient-friendly clinic web app with appointment booking and service pages. Clicket supports event browsing, seat selection, and ticket purchasing.", tags: ["PHP", "MySQL", "JavaScript"], count: "2 projects + more",
-   items: [{ name: "AquaSmile Dental", desc: "Clinic site with appointment booking, service pages, and patient information.", href: "https://github.com/chrizyl", img: "assets/aqua.png" },
-           { name: "Clicket Event Ticketing", desc: "Browse events and purchase tickets with dynamic seat selection.", href: "https://github.com/chrizyl", img: "assets/clicket.png" },
+   items: [{ name: "AquaSmile Dental", desc: "Clinic site with appointment booking, service pages, and patient information.", href: "https://github.com/chrizyl/AquaSmile-Clinic", img: "assets/aqua.png" },
+           { name: "Clicket Event Ticketing", desc: "Browse events and purchase tickets with dynamic seat selection.", href: "https://github.com/jluigemalaiba/ClicKet", img: "assets/clicket.png" },
            { name: "More on GitHub", desc: "Browse the rest of my work.", href: "https://github.com/chrizyl", icon: "plus" }] }
 ];
 const ext = h => h.startsWith('http') ? 'target="_blank" rel="noopener noreferrer"' : '';
+const validProjectUrl = value => {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'http:' || url.protocol === 'https:') && Boolean(url.hostname);
+  } catch {
+    return false;
+  }
+};
+const qrImageUrl = value => `https://api.qrserver.com/v1/create-qr-code/?size=220x220&color=3a0710&bgcolor=ffffff&data=${encodeURIComponent(value)}`;
+const enhanceProjectCard = card => {
+  if (card.dataset.qrEnhanced === 'true') return;
+  const destination = card.getAttribute('href');
+  if (!validProjectUrl(destination)) return;
+  card.dataset.qrEnhanced = 'true';
+  const trigger = document.createElement('button');
+  trigger.className = 'wc-qr';
+  trigger.type = 'button';
+  trigger.setAttribute('aria-label', `Show QR code for ${card.querySelector('.wc-title')?.textContent || 'project'}`);
+  trigger.setAttribute('aria-expanded', 'false');
+  const source = qrImageUrl(destination);
+  trigger.innerHTML = `<img src="${source}" alt="" loading="lazy">`;
+  card.prepend(trigger);
+  const tooltip = document.createElement('div');
+  tooltip.className = 'wc-qr-tooltip';
+  tooltip.setAttribute('role', 'dialog');
+  tooltip.setAttribute('aria-label', `QR code for ${card.querySelector('.wc-title')?.textContent || 'project'}`);
+  tooltip.innerHTML = `<img src="${source}" alt="QR code linking to ${destination}">`;
+  document.body.append(tooltip);
+  let closeTimer;
+  const place = () => {
+    const rect = trigger.getBoundingClientRect();
+    const size = 184;
+    const left = Math.max(8, Math.min(innerWidth - size - 8, rect.right - size));
+    let top = rect.bottom + 10;
+    if (top + size > innerHeight - 8) top = Math.max(8, rect.top - size - 10);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${top}px`;
+  };
+  const open = () => {
+    clearTimeout(closeTimer);
+    place();
+    tooltip.classList.add('is-open');
+    trigger.setAttribute('aria-expanded', 'true');
+  };
+  const close = () => {
+    tooltip.classList.remove('is-open');
+    trigger.setAttribute('aria-expanded', 'false');
+  };
+  trigger.addEventListener('pointerdown', event => event.stopPropagation());
+  trigger.addEventListener('click', event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) open();
+    else if (trigger.getAttribute('aria-expanded') === 'true') close();
+    else open();
+  });
+  trigger.addEventListener('pointerenter', () => {
+    if (matchMedia('(hover: hover) and (pointer: fine)').matches) open();
+  });
+  trigger.addEventListener('pointerleave', event => {
+    if (!tooltip.contains(event.relatedTarget)) closeTimer = setTimeout(close, 250);
+  });
+  trigger.addEventListener('focus', open);
+  trigger.addEventListener('blur', event => {
+    if (!tooltip.contains(event.relatedTarget)) closeTimer = setTimeout(close, 250);
+  });
+  tooltip.addEventListener('pointerenter', () => clearTimeout(closeTimer));
+  tooltip.addEventListener('pointerleave', () => closeTimer = setTimeout(close, 250));
+  document.addEventListener('pointerdown', event => {
+    if (!trigger.contains(event.target) && !tooltip.contains(event.target)) close();
+  });
+  addEventListener('resize', () => { if (tooltip.classList.contains('is-open')) place(); });
+  addEventListener('scroll', () => { if (tooltip.classList.contains('is-open')) place(); }, true);
+};
+const qrCardObserver = new MutationObserver(records => records.forEach(record => {
+  if (record.type === 'attributes') {
+    enhanceProjectCard(record.target);
+    return;
+  }
+  record.addedNodes.forEach(node => {
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.matches('.wc')) enhanceProjectCard(node);
+    node.querySelectorAll('.wc').forEach(enhanceProjectCard);
+  });
+}));
+qrCardObserver.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
 document.getElementById('pockets').innerHTML = folders.map((f, k) => `
  <div class="col-12 col-md-6" data-r="${k ? 'right' : 'left'}">
   <div class="folder-unit">
@@ -146,6 +232,7 @@ pockets.forEach(p => {
 
     const track = panel.querySelector('.wc-track');
     const cards = [...track.querySelectorAll('.wc')];
+    cards.forEach(enhanceProjectCard);
     const dots = [...panel.querySelectorAll('.wc-dot')];
     const previous = panel.querySelector('.prev');
     const next = panel.querySelector('.next');
